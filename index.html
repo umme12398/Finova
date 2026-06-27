@@ -1,0 +1,630 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FINOVA Workspace</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: { extend: { fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] } } }
+        }
+    </script>
+    
+    <!-- Phosphor Icons & PDF.js -->
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    
+    <style>
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-thumb { background: #374151; border-radius: 10px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        
+        /* Chat formatting styles */
+        .chat-message-content strong { color: #9333ea; }
+        .dark .chat-message-content strong { color: #c084fc; }
+        .chat-message-content ul { margin-top: 0.5rem; margin-bottom: 0.5rem; }
+        .chat-message-content li { margin-left: 1rem; list-style-type: disc; margin-bottom: 0.25rem; }
+    </style>
+</head>
+<body class="h-screen w-full flex overflow-hidden bg-[#fafafa] text-[#111] dark:bg-[#0a0a0a] dark:text-[#ededed]">
+
+    <!-- Toast Notification Container -->
+    <div id="toast-container" class="fixed bottom-6 right-6 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- Sidebar -->
+    <aside class="w-72 shrink-0 border-r border-gray-200 dark:border-white/10 flex flex-col bg-white dark:bg-[#111] z-10">
+        <div class="p-5 border-b border-gray-200 dark:border-white/10 flex items-center justify-between">
+            <div class="flex items-center gap-3">
+                <div class="w-7 h-7 rounded-lg bg-purple-600 flex items-center justify-center shadow-md shadow-purple-500/20">
+                    <span class="text-white font-bold text-sm">F</span>
+                </div>
+                <span class="font-bold tracking-widest text-sm uppercase">FINOVA</span>
+            </div>
+            <button id="theme-toggle" class="relative w-10 h-5 rounded-full bg-gray-200 dark:bg-white/10 transition-colors outline-none cursor-pointer">
+                <div id="theme-toggle-knob" class="w-4 h-4 rounded-full bg-white dark:bg-[#111] shadow-sm transform transition-transform duration-300 flex items-center justify-center translate-x-5">
+                    <i class="ph ph-moon text-[10px] text-gray-300"></i>
+                </div>
+            </button>
+        </div>
+        
+        <div class="p-4 flex-1 overflow-y-auto">
+            <div class="mb-6">
+                <label class="text-xs font-medium text-gray-500 dark:text-gray-400 mb-1.5 block uppercase tracking-wider">Gemini API Key</label>
+                <div class="relative">
+                    <i class="ph ph-key absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400"></i>
+                    <input type="password" id="api-key" placeholder="Paste key here..." class="w-full bg-gray-50 dark:bg-[#1a1a1a] border border-gray-200 dark:border-white/10 rounded-lg py-2 pl-9 pr-3 text-sm focus:outline-none focus:ring-1 focus:ring-purple-500 transition-all duration-300" />
+                </div>
+            </div>
+            
+            <div class="mb-4">
+                <label class="text-xs font-medium text-gray-500 dark:text-gray-400 mb-2 block uppercase tracking-wider">Documents</label>
+                <label class="flex items-center justify-center w-full h-20 px-4 transition bg-white dark:bg-[#1a1a1a] border-2 border-dashed border-gray-300 dark:border-white/10 rounded-xl cursor-pointer hover:border-gray-400 dark:hover:border-white/20">
+                    <span class="flex items-center space-x-2 text-sm font-medium text-gray-600 dark:text-gray-300">
+                        <i class="ph ph-upload-simple"></i>
+                        <span>Upload PDF</span>
+                    </span>
+                    <input type="file" id="file-upload" accept="application/pdf" class="hidden" />
+                </label>
+            </div>
+            
+            <div class="mb-2 flex items-center justify-between text-[10px] uppercase font-bold text-gray-400 tracking-wider">
+                <span>File Name</span>
+                <span title="Include in Context">Context</span>
+            </div>
+            <div id="file-list" class="space-y-2">
+                <p id="empty-files-msg" class="text-xs text-center text-gray-400 dark:text-gray-500 py-4">No documents uploaded.</p>
+            </div>
+        </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <main class="flex-1 flex flex-col bg-[#fafafa] dark:bg-[#0a0a0a] min-w-0">
+        <div class="flex items-center space-x-2 border-b border-gray-200 dark:border-white/10 px-4 py-3 bg-white dark:bg-[#111] overflow-x-auto">
+            <button class="tab-btn active px-4 py-2 bg-purple-50 text-purple-700 dark:bg-purple-500/10 dark:text-purple-400 rounded-lg text-sm font-medium transition-all flex items-center gap-2" data-tab="viewer">
+                <i class="ph ph-file-text"></i> Document Viewer
+            </button>
+            <button class="tab-btn px-4 py-2 hover:bg-gray-100 dark:hover:bg-white/5 text-gray-500 dark:text-gray-400 rounded-lg text-sm font-medium transition-all flex items-center gap-2" data-tab="swot">
+                <i class="ph ph-squares-four"></i> SWOT Analysis
+            </button>
+            <button class="tab-btn px-4 py-2 hover:bg-gray-100 dark:hover:bg-white/5 text-gray-500 dark:text-gray-400 rounded-lg text-sm font-medium transition-all flex items-center gap-2" data-tab="mindmap">
+                <i class="ph ph-git-branch"></i> Business Mindmap
+            </button>
+            <button class="tab-btn px-4 py-2 hover:bg-gray-100 dark:hover:bg-white/5 text-gray-500 dark:text-gray-400 rounded-lg text-sm font-medium transition-all flex items-center gap-2" data-tab="financials">
+                <i class="ph ph-chart-pie-slice"></i> Financial Overview
+            </button>
+        </div>
+
+        <div class="flex-1 p-6 relative overflow-hidden flex flex-col" id="main-content">
+            <!-- PDF Viewer Tab -->
+            <div id="tab-viewer" class="tab-content flex-1 flex flex-col w-full bg-white dark:bg-[#111] border border-gray-200 dark:border-white/10 rounded-xl overflow-hidden shadow-sm">
+                <div class="p-2 border-b border-gray-200 dark:border-white/10 bg-gray-50 dark:bg-[#1a1a1a] flex justify-between items-center text-xs text-gray-500">
+                    <span id="viewer-title">No file selected</span>
+                </div>
+                <div id="pdf-container" class="flex-1 w-full bg-gray-100 dark:bg-[#050505] overflow-auto flex justify-center p-4">
+                    <div class="flex flex-col items-center justify-center text-gray-400 h-full">
+                        <i class="ph ph-file-pdf text-4xl mb-2 opacity-50"></i>
+                        <p>Upload a PDF to view</p>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Analysis Tabs -->
+            <div id="tab-swot" class="tab-content hidden h-full overflow-auto">
+                <div id="swot-content" class="flex flex-col items-center justify-center h-full min-h-[300px]">
+                    <button onclick="generateAI('swot')" class="bg-purple-600 hover:bg-purple-700 text-white px-6 py-3 rounded-xl font-bold flex items-center gap-2 transition-colors">
+                        ✨ Generate SWOT Analysis
+                    </button>
+                </div>
+            </div>
+
+            <div id="tab-mindmap" class="tab-content hidden h-full overflow-auto">
+                <div id="mindmap-content" class="flex flex-col items-center justify-center h-full min-h-[300px]">
+                    <button onclick="generateAI('mindmap')" class="bg-fuchsia-600 hover:bg-fuchsia-700 text-white px-6 py-3 rounded-xl font-bold flex items-center gap-2 transition-colors">
+                        ✨ Generate Business Mindmap
+                    </button>
+                </div>
+            </div>
+
+            <div id="tab-financials" class="tab-content hidden h-full overflow-auto">
+                <div id="financials-content" class="flex flex-col items-center justify-center h-full min-h-[300px]">
+                    <button onclick="generateAI('financials')" class="bg-violet-600 hover:bg-violet-700 text-white px-6 py-3 rounded-xl font-bold flex items-center gap-2 transition-colors">
+                        ✨ Generate Financial Overview
+                    </button>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Chatbot Right Sidebar -->
+    <aside class="w-96 shrink-0 border-l border-gray-200 dark:border-white/10 flex flex-col bg-white dark:bg-[#111] z-10 shadow-[-4px_0_24px_rgba(0,0,0,0.02)]">
+        <div class="p-4 border-b border-gray-200 dark:border-white/10 flex items-center space-x-3">
+            <div class="w-2 h-2 rounded-full bg-purple-500 animate-pulse"></div>
+            <h2 class="font-semibold uppercase tracking-wider text-sm text-gray-800 dark:text-gray-200">FINOVA Assistant</h2>
+        </div>
+        
+        <div id="chat-history" class="flex-1 overflow-y-auto p-4 space-y-4">
+            <div class="flex justify-start">
+                <div class="max-w-[85%] rounded-2xl px-4 py-3 text-sm leading-relaxed bg-gray-100 text-gray-800 dark:bg-[#1a1a1a] dark:text-gray-200 rounded-tl-sm border border-gray-200 dark:border-white/5 break-words">
+                    <p>Hello. I am FINOVA, your financial agent. You can ask me general questions, or select documents from the sidebar to include them in our analysis.</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="p-4 border-t border-gray-200 dark:border-white/10 bg-gray-50 dark:bg-[#111]">
+            <form id="chat-form" class="relative">
+                <input type="text" id="chat-input" placeholder="Message FINOVA..." class="w-full bg-white dark:bg-[#1a1a1a] border border-gray-300 dark:border-white/10 rounded-full py-3 pl-4 pr-12 text-sm focus:outline-none focus:ring-1 focus:ring-purple-500 transition-all disabled:opacity-50 disabled:cursor-not-allowed" autocomplete="off" />
+                <button type="submit" id="chat-submit" class="absolute right-1.5 top-1/2 transform -translate-y-1/2 bg-purple-600 hover:bg-purple-700 text-white p-2 rounded-full transition-opacity flex items-center justify-center disabled:opacity-50 disabled:cursor-not-allowed">
+                    <i class="ph ph-paper-plane-right"></i>
+                </button>
+            </form>
+            <div class="text-center mt-2">
+                <span class="text-[10px] text-gray-400 uppercase tracking-widest">POWERED BY GEMINI 2.5 FLASH</span>
+            </div>
+        </div>
+    </aside>
+
+    <script>
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+        const state = { 
+            isDarkMode: true, 
+            files: [], 
+            activeFileId: null,
+            chatHistory: [], // Format: [{role: 'user', parts: [{text: '...'}]}]
+            isChatLoading: false
+        };
+
+        const els = {
+            apiKeyInput: document.getElementById('api-key'),
+            fileUpload: document.getElementById('file-upload'),
+            fileList: document.getElementById('file-list'),
+            emptyFilesMsg: document.getElementById('empty-files-msg'),
+            pdfContainer: document.getElementById('pdf-container'),
+            viewerTitle: document.getElementById('viewer-title'),
+            chatHistory: document.getElementById('chat-history'),
+            chatForm: document.getElementById('chat-form'),
+            chatInput: document.getElementById('chat-input'),
+            chatSubmit: document.getElementById('chat-submit'),
+            themeToggle: document.getElementById('theme-toggle'),
+            toastContainer: document.getElementById('toast-container')
+        };
+
+        // --- Custom Message / Toast Logic ---
+        function showMessage(msg, type = 'error') {
+            const toast = document.createElement('div');
+            const bgColor = type === 'error' ? 'bg-red-500' : 'bg-purple-600';
+            const textColor = 'text-white';
+            toast.className = `px-4 py-3 rounded-xl shadow-xl text-sm ${bgColor} ${textColor} transform transition-all duration-300 translate-y-10 opacity-0 flex items-center gap-3 max-w-sm pointer-events-auto border border-black/10 dark:border-white/10`;
+            toast.innerHTML = `<i class="ph ph-${type === 'error' ? 'warning-circle' : 'info'} text-lg"></i> <span class="leading-relaxed">${msg}</span>`;
+            
+            els.toastContainer.appendChild(toast);
+            
+            // Animate In
+            setTimeout(() => toast.classList.remove('translate-y-10', 'opacity-0'), 10);
+            
+            // Animate Out & Remove
+            setTimeout(() => {
+                toast.classList.add('translate-y-10', 'opacity-0');
+                setTimeout(() => toast.remove(), 300);
+            }, 5000);
+        }
+
+        // --- Dark Mode ---
+        els.themeToggle.addEventListener('click', () => {
+            state.isDarkMode = !state.isDarkMode;
+            document.documentElement.classList.toggle('dark');
+            const knob = document.getElementById('theme-toggle-knob');
+            if(state.isDarkMode) {
+                knob.classList.add('translate-x-5');
+                knob.innerHTML = '<i class="ph ph-moon text-[10px] text-gray-300"></i>';
+            } else {
+                knob.classList.remove('translate-x-5');
+                knob.innerHTML = '<i class="ph ph-sun text-[10px] text-gray-500"></i>';
+            }
+        });
+
+        // --- API Key Glow Logic ---
+        els.apiKeyInput.addEventListener('input', (e) => {
+            const val = e.target.value.trim();
+            if (val.length > 10) {
+                els.apiKeyInput.classList.add('ring-2', 'ring-purple-500', 'border-purple-500', 'shadow-[0_0_15px_rgba(168,85,247,0.4)]', 'dark:shadow-[0_0_15px_rgba(168,85,247,0.6)]');
+                els.apiKeyInput.classList.remove('border-gray-200', 'dark:border-white/10');
+            } else {
+                els.apiKeyInput.classList.remove('ring-2', 'ring-purple-500', 'border-purple-500', 'shadow-[0_0_15px_rgba(168,85,247,0.4)]', 'dark:shadow-[0_0_15px_rgba(168,85,247,0.6)]');
+                els.apiKeyInput.classList.add('border-gray-200', 'dark:border-white/10');
+            }
+        });
+
+        // --- File Upload & Selection Logic ---
+        els.fileUpload.addEventListener('change', async (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onloadend = async () => {
+                const base64 = reader.result.split(',')[1];
+                const id = Date.now().toString();
+                state.files.push({ id, name: file.name, base64, selected: true });
+                state.activeFileId = id;
+                renderFileList();
+                renderViewer();
+            };
+            reader.readAsDataURL(file);
+            
+            // Reset input so the same file can be uploaded again if needed
+            e.target.value = '';
+        });
+
+        function renderFileList() {
+            els.fileList.innerHTML = '';
+            if (state.files.length === 0) {
+                els.emptyFilesMsg.style.display = 'block';
+                els.fileList.appendChild(els.emptyFilesMsg);
+                return;
+            }
+            
+            els.emptyFilesMsg.style.display = 'none';
+            state.files.forEach(f => {
+                const isActive = f.id === state.activeFileId;
+                const div = document.createElement('div');
+                div.className = `p-2 rounded-lg text-sm flex items-center justify-between border transition-colors ${isActive ? 'bg-gray-100 border-gray-300 dark:bg-white/10 dark:border-white/20' : 'border-transparent hover:bg-gray-50 dark:hover:bg-white/5'}`;
+                div.innerHTML = `
+                    <div class="flex items-center gap-2 overflow-hidden flex-1 cursor-pointer" onclick="setActiveFile('${f.id}')">
+                        <i class="ph ph-file-pdf text-red-500"></i>
+                        <span class="truncate ${isActive ? 'font-semibold' : ''}">${f.name}</span>
+                    </div>
+                    <label class="flex items-center justify-center pl-3 border-l border-gray-200 dark:border-white/10 cursor-pointer" title="Include in AI Context">
+                        <input type="checkbox" ${f.selected ? 'checked' : ''} onchange="toggleFileSelection('${f.id}', this.checked)" class="w-4 h-4 rounded border-gray-300 text-purple-600 focus:ring-purple-500 bg-white dark:bg-[#1a1a1a] cursor-pointer">
+                    </label>
+                `;
+                els.fileList.appendChild(div);
+            });
+        }
+
+        window.setActiveFile = (id) => {
+            state.activeFileId = id;
+            renderFileList();
+            renderViewer();
+        };
+
+        window.toggleFileSelection = (id, isSelected) => {
+            const file = state.files.find(f => f.id === id);
+            if (file) file.selected = isSelected;
+        };
+
+        async function renderViewer() {
+            const file = state.files.find(f => f.id === state.activeFileId);
+            if (!file) return;
+
+            els.viewerTitle.textContent = file.name;
+            els.pdfContainer.innerHTML = '';
+            els.pdfContainer.className = 'flex-1 w-full bg-gray-100 dark:bg-[#050505] overflow-auto flex flex-col items-center gap-6 p-4';
+
+            try {
+                const binaryString = window.atob(file.base64);
+                const bytes = new Uint8Array(binaryString.length);
+                for (let i = 0; i < binaryString.length; i++) {
+                    bytes[i] = binaryString.charCodeAt(i);
+                }
+
+                const pdf = await pdfjsLib.getDocument({ data: bytes }).promise;
+                for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
+                    const canvas = document.createElement('canvas');
+                    canvas.className = 'shadow-xl bg-white max-w-full h-auto rounded shrink-0 mb-4';
+                    els.pdfContainer.appendChild(canvas);
+                    
+                    const page = await pdf.getPage(pageNum);
+                    const viewport = page.getViewport({ scale: 1.5 });
+                    const ctx = canvas.getContext('2d');
+                    canvas.height = viewport.height;
+                    canvas.width = viewport.width;
+                    await page.render({ canvasContext: ctx, viewport: viewport }).promise;
+                }
+            } catch (err) {
+                els.pdfContainer.innerHTML = '<div class="text-red-500 text-sm p-4 bg-red-100 dark:bg-red-900/20 rounded-lg">Failed to render PDF preview.</div>';
+            }
+        }
+
+        // --- Tabs Logic ---
+        document.querySelectorAll('.tab-btn').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                document.querySelectorAll('.tab-btn').forEach(b => {
+                    b.classList.remove('bg-purple-50', 'text-purple-700', 'dark:bg-purple-500/10', 'dark:text-purple-400');
+                    b.classList.add('text-gray-500', 'dark:text-gray-400');
+                });
+                
+                const target = e.currentTarget;
+                target.classList.remove('text-gray-500', 'dark:text-gray-400');
+                target.classList.add('bg-purple-50', 'text-purple-700', 'dark:bg-purple-500/10', 'dark:text-purple-400');
+
+                document.querySelectorAll('.tab-content').forEach(c => c.classList.add('hidden'));
+                document.getElementById(`tab-${target.dataset.tab}`).classList.remove('hidden');
+            });
+        });
+
+        // --- Core Gemini API Request (Configured for JSON response) ---
+        async function callGeminiStructured(prompt, systemInstruction) {
+            const rawKey = els.apiKeyInput.value;
+            const cleanKey = rawKey.trim().split(/[\s&?]/)[0];
+            if (!cleanKey) throw new Error("Please enter your Gemini API Key in the sidebar.");
+
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(cleanKey)}`;
+            const selectedFiles = state.files.filter(f => f.selected);
+            const parts = selectedFiles.map(f => ({
+                inlineData: { mimeType: 'application/pdf', data: f.base64 }
+            }));
+            
+            parts.push({ text: prompt });
+
+            const payload = { 
+                contents: [{ role: "user", parts: parts }],
+                systemInstruction: { role: "model", parts: [{ text: systemInstruction }] },
+                generationConfig: { responseMimeType: "application/json" }
+            };
+
+            const response = await fetch(url, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+
+            const data = await response.json();
+            if (!response.ok) throw new Error(data.error?.message || "API request failed.");
+            
+            const textResponse = data.candidates[0].content.parts[0].text;
+            return JSON.parse(textResponse);
+        }
+
+        // --- Analysis Generative Features (Structured JSON to Beautiful UI) ---
+        window.generateAI = async (type) => {
+            const selectedFiles = state.files.filter(f => f.selected);
+            if (selectedFiles.length === 0) {
+                showMessage("Please upload and check at least one document in the sidebar to generate analysis.", "error");
+                return;
+            }
+            
+            const btn = document.querySelector(`#tab-${type} button`);
+            const originalText = btn.innerHTML;
+            btn.innerHTML = `<i class="ph ph-spinner animate-spin"></i> Analyzing Documents...`;
+            btn.disabled = true;
+
+            const sysInstruct = "Act as a business analysis engine for FINOVA Workspace. Using strictly ONLY the uploaded document content, generate the selected output in a proper structured format. Do NOT give a normal chatbot-style paragraph response. Extract exact metrics, provide evidence for points, and adhere strictly to the JSON schema.";
+            let prompt = "";
+
+            try {
+                let htmlOutput = "";
+                
+                if (type === 'swot') {
+                    prompt = `Perform a comprehensive SWOT Analysis. Return clear Strengths, Weaknesses, Opportunities, and Threats with evidence. Return ONLY a JSON object with this exact structure: {"strengths": ["point1 with evidence", "point2 with evidence"], "weaknesses": ["point1 with evidence", "point2"], "opportunities": ["point1", "point2"], "threats": ["point1", "point2"]}`;
+                    const data = await callGeminiStructured(prompt, sysInstruct);
+                    
+                    htmlOutput = `
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 w-full max-w-5xl mx-auto h-full p-4">
+                            <div class="p-5 bg-emerald-50 dark:bg-emerald-900/10 border border-emerald-200 dark:border-emerald-900/50 rounded-xl overflow-auto">
+                                <h3 class="font-bold text-emerald-700 dark:text-emerald-400 mb-3 flex items-center gap-2"><i class="ph-fill ph-trend-up"></i> Strengths</h3>
+                                <ul class="space-y-2 text-sm text-gray-800 dark:text-gray-200">${data.strengths.map(s => `<li class="flex items-start gap-2"><span class="text-emerald-500 mt-1">•</span><span>${s}</span></li>`).join('')}</ul>
+                            </div>
+                            <div class="p-5 bg-rose-50 dark:bg-rose-900/10 border border-rose-200 dark:border-rose-900/50 rounded-xl overflow-auto">
+                                <h3 class="font-bold text-rose-700 dark:text-rose-400 mb-3 flex items-center gap-2"><i class="ph-fill ph-trend-down"></i> Weaknesses</h3>
+                                <ul class="space-y-2 text-sm text-gray-800 dark:text-gray-200">${data.weaknesses.map(s => `<li class="flex items-start gap-2"><span class="text-rose-500 mt-1">•</span><span>${s}</span></li>`).join('')}</ul>
+                            </div>
+                            <div class="p-5 bg-blue-50 dark:bg-blue-900/10 border border-blue-200 dark:border-blue-900/50 rounded-xl overflow-auto">
+                                <h3 class="font-bold text-blue-700 dark:text-blue-400 mb-3 flex items-center gap-2"><i class="ph-fill ph-lightbulb"></i> Opportunities</h3>
+                                <ul class="space-y-2 text-sm text-gray-800 dark:text-gray-200">${data.opportunities.map(s => `<li class="flex items-start gap-2"><span class="text-blue-500 mt-1">•</span><span>${s}</span></li>`).join('')}</ul>
+                            </div>
+                            <div class="p-5 bg-amber-50 dark:bg-amber-900/10 border border-amber-200 dark:border-amber-900/50 rounded-xl overflow-auto">
+                                <h3 class="font-bold text-amber-700 dark:text-amber-400 mb-3 flex items-center gap-2"><i class="ph-fill ph-warning"></i> Threats</h3>
+                                <ul class="space-y-2 text-sm text-gray-800 dark:text-gray-200">${data.threats.map(s => `<li class="flex items-start gap-2"><span class="text-amber-500 mt-1">•</span><span>${s}</span></li>`).join('')}</ul>
+                            </div>
+                        </div>`;
+                } 
+                else if (type === 'financials') {
+                    prompt = `Extract a Financial Overview. Extract revenue, profit, assets, liabilities, cash flow, risks, and final financial health verdict. Return ONLY a JSON object with this exact structure: {"revenue": "extracted value", "profit": "extracted value", "assets": "extracted value", "liabilities": "extracted value", "cash_flow": "extracted value", "risks": ["risk 1", "risk 2"], "health_verdict": "short paragraph summarizing overall financial health"}`;
+                    const data = await callGeminiStructured(prompt, sysInstruct);
+                    
+                    htmlOutput = `
+                        <div class="w-full max-w-5xl mx-auto space-y-6 p-4">
+                            <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
+                                ${[
+                                    {label: 'Revenue', val: data.revenue, icon: 'coins'},
+                                    {label: 'Profit/Loss', val: data.profit, icon: 'chart-line-up'},
+                                    {label: 'Total Assets', val: data.assets, icon: 'bank'},
+                                    {label: 'Liabilities', val: data.liabilities, icon: 'receipt'},
+                                    {label: 'Cash Flow', val: data.cash_flow, icon: 'arrows-left-right'}
+                                ].map(m => `
+                                    <div class="p-4 bg-white dark:bg-[#1a1a1a] border border-gray-200 dark:border-white/10 rounded-xl text-center shadow-sm">
+                                        <div class="text-xs text-gray-500 uppercase tracking-wider mb-2 flex items-center justify-center gap-1"><i class="ph ph-${m.icon}"></i> ${m.label}</div>
+                                        <div class="text-lg font-bold text-gray-900 dark:text-white truncate" title="${m.val}">${m.val}</div>
+                                    </div>
+                                `).join('')}
+                            </div>
+                            <div class="grid md:grid-cols-2 gap-6">
+                                <div class="p-6 bg-white dark:bg-[#1a1a1a] border border-gray-200 dark:border-white/10 rounded-xl shadow-sm">
+                                    <h3 class="font-bold text-gray-900 dark:text-white mb-4 border-b border-gray-200 dark:border-white/10 pb-2">Financial Risks</h3>
+                                    <ul class="space-y-2 text-sm text-gray-700 dark:text-gray-300">${data.risks.map(r => `<li class="flex gap-2"><i class="ph ph-warning-circle text-rose-500 shrink-0 mt-0.5"></i> <span>${r}</span></li>`).join('')}</ul>
+                                </div>
+                                <div class="p-6 bg-purple-50 dark:bg-purple-900/10 border border-purple-200 dark:border-purple-900/30 rounded-xl shadow-sm">
+                                    <h3 class="font-bold text-purple-800 dark:text-purple-300 mb-4 border-b border-purple-200 dark:border-purple-900/30 pb-2">Health Verdict</h3>
+                                    <p class="text-sm text-gray-800 dark:text-gray-200 leading-relaxed">${data.health_verdict}</p>
+                                </div>
+                            </div>
+                        </div>`;
+                }
+                else if (type === 'mindmap') {
+                    prompt = `Create a clean hierarchical Business Mind Map with business model, revenue streams, financial performance, risks, opportunities, and strategic recommendations. Return ONLY a JSON object with this exact structure: {"business_model": "brief description", "revenue_streams": ["stream1", "stream2"], "financial_performance": "brief summary", "risks": ["risk1", "risk2"], "opportunities": ["opp1", "opp2"], "strategic_recommendations": ["rec1", "rec2"]}`;
+                    const data = await callGeminiStructured(prompt, sysInstruct);
+                    
+                    htmlOutput = `
+                        <div class="w-full max-w-4xl mx-auto p-4 flex flex-col gap-6">
+                            <div class="text-center p-6 bg-fuchsia-50 dark:bg-fuchsia-900/20 border border-fuchsia-200 dark:border-fuchsia-900/50 rounded-2xl shadow-sm relative z-10">
+                                <h3 class="text-xs uppercase tracking-widest text-fuchsia-600 dark:text-fuchsia-400 mb-2">Core Business Model</h3>
+                                <p class="font-bold text-gray-900 dark:text-white text-lg">${data.business_model}</p>
+                            </div>
+                            
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                ${Object.entries({
+                                    'Revenue Streams': { items: data.revenue_streams, icon: 'money', color: 'text-green-500' },
+                                    'Financial Performance': { items: [data.financial_performance], icon: 'chart-bar', color: 'text-blue-500' },
+                                    'Risks & Challenges': { items: data.risks, icon: 'shield-warning', color: 'text-rose-500' },
+                                    'Growth Opportunities': { items: data.opportunities, icon: 'rocket-launch', color: 'text-purple-500' },
+                                    'Strategic Recommendations': { items: data.strategic_recommendations, icon: 'target', color: 'text-amber-500' }
+                                }).map(([title, info]) => `
+                                    <div class="p-5 bg-white dark:bg-[#1a1a1a] border border-gray-200 dark:border-white/10 rounded-xl shadow-sm">
+                                        <h4 class="font-bold text-gray-800 dark:text-gray-200 mb-3 flex items-center gap-2"><i class="ph-fill ph-${info.icon} ${info.color}"></i> ${title}</h4>
+                                        <ul class="space-y-2 text-sm text-gray-600 dark:text-gray-400">
+                                            ${info.items.map(item => `<li class="flex items-start gap-2"><span class="text-gray-300 dark:text-gray-600 mt-1">-</span> <span>${item}</span></li>`).join('')}
+                                        </ul>
+                                    </div>
+                                `).join('')}
+                            </div>
+                        </div>`;
+                }
+                
+                const container = document.getElementById(`${type}-content`);
+                container.innerHTML = htmlOutput;
+                container.classList.remove('justify-center');
+                container.classList.add('justify-start', 'py-4');
+
+            } catch (err) {
+                showMessage(`Analysis failed: ${err.message}. Please try again or check API key limits.`, "error");
+                btn.innerHTML = originalText;
+                btn.disabled = false;
+            }
+        };
+
+        // --- Standard Chat Logic ---
+        
+        // Helper to format bot markdown text to HTML safely
+        function formatChatContent(text) {
+            if(!text) return "";
+            return text
+                .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>') // Bold
+                .replace(/\*(.*?)\*/g, '<em>$1</em>') // Italic
+                .replace(/^- (.*)$/gm, '<li>$1</li>') // List items
+                .replace(/(<li>.*<\/li>)/s, '<ul>$1</ul>') // Wrap lists
+                .replace(/\n/g, '<br/>'); // Newlines
+        }
+
+        // Helper to append a message to the chat interface
+        function appendMessage(role, text) {
+            const isUser = role === 'user';
+            const div = document.createElement('div');
+            div.className = `flex ${isUser ? 'justify-end' : 'justify-start'}`;
+            
+            const msgClass = isUser 
+                ? 'bg-purple-600 text-white rounded-tr-sm' 
+                : 'bg-gray-100 text-gray-800 dark:bg-[#1a1a1a] dark:text-gray-200 rounded-tl-sm border border-gray-200 dark:border-white/5';
+                
+            div.innerHTML = `
+                <div class="max-w-[85%] rounded-2xl px-4 py-3 text-sm leading-relaxed chat-message-content ${msgClass} break-words">
+                    ${isUser ? text.replace(/\n/g, '<br/>') : formatChatContent(text)}
+                </div>
+            `;
+            
+            els.chatHistory.appendChild(div);
+            els.chatHistory.scrollTop = els.chatHistory.scrollHeight;
+        }
+
+        // Add typing indicator
+        function toggleTypingIndicator(show) {
+            if(show) {
+                const div = document.createElement('div');
+                div.id = 'typing-indicator';
+                div.className = `flex justify-start`;
+                div.innerHTML = `
+                    <div class="max-w-[85%] rounded-2xl px-4 py-3 text-sm leading-relaxed bg-gray-100 text-gray-800 dark:bg-[#1a1a1a] dark:text-gray-200 rounded-tl-sm border border-gray-200 dark:border-white/5 flex gap-1 items-center h-[46px]">
+                        <div class="w-2 h-2 bg-gray-400 rounded-full animate-bounce"></div>
+                        <div class="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style="animation-delay: 0.1s"></div>
+                        <div class="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style="animation-delay: 0.2s"></div>
+                    </div>
+                `;
+                els.chatHistory.appendChild(div);
+                els.chatHistory.scrollTop = els.chatHistory.scrollHeight;
+            } else {
+                const indicator = document.getElementById('typing-indicator');
+                if (indicator) indicator.remove();
+            }
+        }
+
+        // Chat form submission handler
+        els.chatForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const text = els.chatInput.value.trim();
+            if (!text) return;
+
+            const rawKey = els.apiKeyInput.value;
+            const cleanKey = rawKey.trim().split(/[\s&?]/)[0];
+            
+            if (!cleanKey) {
+                showMessage("Please enter your Gemini API Key in the left sidebar to use the assistant.", "error");
+                return;
+            }
+
+            // Append user text visually
+            appendMessage('user', text);
+            els.chatInput.value = '';
+            
+            // Set UI Loading state
+            els.chatInput.disabled = true;
+            els.chatSubmit.disabled = true;
+            toggleTypingIndicator(true);
+
+            try {
+                const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(cleanKey)}`;
+                
+                // Get active files for context
+                const selectedFiles = state.files.filter(f => f.selected);
+                const documentParts = selectedFiles.map(f => ({
+                    inlineData: { mimeType: 'application/pdf', data: f.base64 }
+                }));
+
+                // Build contents payload. Append documents ONLY to the latest user message to preserve token limits while maintaining context
+                const currentParts = [...documentParts, { text: text }];
+                const requestContents = [...state.chatHistory, { role: "user", parts: currentParts }];
+
+                const payload = {
+                    contents: requestContents,
+                    systemInstruction: {
+                        role: "model",
+                        parts: [{ text: "You are FINOVA, a professional and highly intelligent financial AI assistant. Provide concise, clear, and actionable insights. Format answers using markdown lists and bold text where appropriate. If documents are provided in the prompt context, use them to answer. If not, answer generally." }]
+                    }
+                };
+
+                const response = await fetch(url, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                const data = await response.json();
+                
+                if (!response.ok) {
+                    throw new Error(data.error?.message || "Chat request failed.");
+                }
+
+                const botResponseText = data.candidates[0].content.parts[0].text;
+                
+                // Remove indicator and append visually
+                toggleTypingIndicator(false);
+                appendMessage('model', botResponseText);
+                
+                // Update conversation history (store without document blobs to save memory/tokens in history)
+                state.chatHistory.push({ role: "user", parts: [{ text: text }] });
+                state.chatHistory.push({ role: "model", parts: [{ text: botResponseText }] });
+
+            } catch (err) {
+                toggleTypingIndicator(false);
+                appendMessage('model', `**Error:** ${err.message}. Please check your API key or try again.`);
+            } finally {
+                els.chatInput.disabled = false;
+                els.chatSubmit.disabled = false;
+                els.chatInput.focus();
+            }
+        });
+    </script>
+</body>
+</html>
